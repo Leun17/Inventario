@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Caja Rápida</title>
+<style>
+:root{--bg:#0d0f14;--card:#171a22;--card2:#20242e;--line:#2a2f3b;--txt:#f2f4f8;--mut:#8b93a5;--acc:#2ee6a0;--acc2:#4da3ff;--warn:#ff5d6c;--gold:#ffc542}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0}
+body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Roboto,sans-serif;padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 96px);user-select:none}
+button{font:inherit;border:0;cursor:pointer;color:inherit;transition:transform .15s,background .2s}button:active{transform:scale(.95)}
+input{font:inherit;width:100%;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:14px;padding:13px 14px;font-size:16px;outline:none}input:focus{border-color:var(--acc)}
+h1{font-size:26px}h2{font-size:18px}.mut{color:var(--mut)}.row{display:flex;gap:10px;align-items:center}.grow{flex:1;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px;margin-bottom:12px}
+.btn{width:100%;padding:15px;border-radius:16px;background:var(--acc);color:#04130c;font-weight:800;font-size:17px}
+.btn.azul{background:var(--acc2);color:#fff}.btn.gris{background:var(--card2);color:var(--txt);font-weight:700}.btn.rojo{background:transparent;color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent)}
+.total{background:linear-gradient(135deg,#123a2c,#0f2433);border:1px solid #1f5a45;border-radius:24px;padding:16px 18px;margin-bottom:12px}
+.total b{font-size:44px;letter-spacing:-1px;display:block;line-height:1.1}
+.scan{height:92px;font-size:22px;border-radius:22px;display:flex;align-items:center;justify-content:center;gap:12px;box-shadow:0 10px 30px color-mix(in srgb,var(--acc) 30%,transparent)}
+.linea{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}.linea:last-child{border:0}
+.qty{display:flex;align-items:center;gap:6px}.qty button{width:34px;height:34px;border-radius:10px;background:var(--card2);font-size:18px;font-weight:700}.qty span{min-width:22px;text-align:center;font-weight:700}
+.precio{font-weight:800;font-size:17px;white-space:nowrap}
+.tabs{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);display:flex;background:#171a22ee;backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:22px;padding:6px;z-index:5}
+.tabs button{flex:1;background:none;padding:9px 0;border-radius:16px;color:var(--mut);font-size:12px;font-weight:600}.tabs button i{display:block;font-style:normal;font-size:21px}.tabs button.on{background:var(--card2);color:var(--txt)}
+.modal{position:fixed;inset:0;background:#000b;display:flex;align-items:flex-end;z-index:10;animation:f .2s}.sheet{background:var(--card);width:100%;border-radius:26px 26px 0 0;padding:20px 16px calc(env(safe-area-inset-bottom) + 20px);max-height:90vh;overflow:auto;animation:up .3s cubic-bezier(.2,.9,.3,1.05)}
+@keyframes f{from{opacity:0}}@keyframes up{from{transform:translateY(100%)}}
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translateX(-50%);background:var(--card2);border:1px solid var(--line);padding:12px 18px;border-radius:16px;z-index:20;font-weight:700;box-shadow:0 10px 30px #0008;animation:f .2s;max-width:92%;text-align:center}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chips button{background:var(--card2);border:1px solid var(--line);padding:10px 14px;border-radius:12px;font-weight:700}.chips button.on{background:var(--acc);color:#04130c;border-color:var(--acc)}
+.empty{text-align:center;color:var(--mut);padding:28px 10px}.empty div{font-size:40px;margin-bottom:6px}
+.big{font-size:34px;font-weight:800;text-align:center;padding:10px 0}
+.sw{width:52px;height:30px;border-radius:99px;background:var(--card2);position:relative;flex:none}.sw::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .2s}.sw.on{background:var(--acc)}.sw.on::after{left:25px}
+</style>
+</head>
+<body>
+<div id="app"></div><div id="modal"></div>
+<nav class="tabs">
+  <button data-v="cobrar" onclick="go('cobrar')"><i>🧾</i>Cobrar</button>
+  <button data-v="productos" onclick="go('productos')"><i>📦</i>Productos</button>
+  <button data-v="ventas" onclick="go('ventas')"><i>📊</i>Ventas</button>
+  <button data-v="ajustes" onclick="go('ajustes')"><i>⚙️</i>Ajustes</button>
+</nav>
+<script src="version.js"></script>
+<script>
+const KEY='caja-v1';
+let db=(()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch{return null}})()||{};
+db.productos=db.productos||{};db.ventas=db.ventas||[];db.ticket=db.ticket||[];if(db.continuo===undefined)db.continuo=true;if(db.sonido===undefined)db.sonido=true;
+let S={v:'cobrar',q:''};
+const $=s=>document.querySelector(s);
+const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $$=n=>'$'+(Math.round(n*100)/100).toLocaleString('es-MX',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});
+const hoy=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+function vib(p){try{navigator.vibrate&&navigator.vibrate(p)}catch{}}
+let AC;function beep(f=1250,d=.09){if(!db.sonido)return;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;o.type='square';g.gain.value=.06;o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch{}}
+function aviso(t,ms=1800){const d=document.createElement('div');d.className='toast';d.innerHTML=t;document.body.appendChild(d);setTimeout(()=>d.remove(),ms)}
+function modal(h){$('#modal').innerHTML=`<div class="modal" onclick="if(event.target===this)cerrar()"><div class="sheet">${h}</div></div>`}
+function cerrar(){$('#modal').innerHTML=''}
+function go(v){S.v=v;S.q='';window.scrollTo(0,0);render()}
+function render(){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.v));$('#app').innerHTML=({cobrar:vCobrar,productos:vProductos,ventas:vVentas,ajustes:vAjustes})[S.v]()}
+const totalTicket=()=>db.ticket.reduce((t,l)=>t+l.precio*l.cant,0);
+const piezas=()=>db.ticket.reduce((t,l)=>t+l.cant,0);
+
+// ===== Escáner =====
+const C=window.Capacitor,NATIVO=!!(C&&C.isNativePlatform&&C.isNativePlatform());
+const BS=NATIVO?((C.Plugins&&C.Plugins.BarcodeScanner)||C.registerPlugin('BarcodeScanner')):null;
+async function leerCodigo(){
+  if(!NATIVO){const c=prompt('Escribe el código de barras:');return c?c.replace(/\s/g,''):null}
+  try{const {available}=await BS.isGoogleBarcodeScannerModuleAvailable();
+    if(!available){await BS.installGoogleBarcodeScannerModule();aviso('Preparando el escáner por primera vez… vuelve a intentar en unos segundos',3500);return null}
+    const {barcodes}=await BS.scan();return barcodes&&barcodes.length?String(barcodes[0].rawValue).trim():null}
+  catch(e){if(!/cancel/i.test(e.message||''))aviso('No se pudo abrir la cámara: '+esc(e.message||e),3000);return null}}
+async function escanearVenta(){const c=await leerCodigo();if(!c)return;procesarCodigo(c,'venta')}
+async function checarPrecio(){const c=await leerCodigo();if(!c)return;procesarCodigo(c,'precio')}
+function teclearCodigo(modo){modal(`<h2>⌨️ Teclear código</h2><input id="tc" inputmode="numeric" placeholder="Números del código de barras" style="margin-top:12px" onkeydown="if(event.key==='Enter')document.getElementById('tcB').click()">
+  <button id="tcB" class="btn" style="margin-top:12px" onclick="const c=document.getElementById('tc').value.replace(/\\s/g,'');if(c){cerrar();procesarCodigo(c,'${modo}')}">Buscar</button>`);setTimeout(()=>$('#tc')?.focus(),80)}
+function procesarCodigo(code,modo){const p=db.productos[code];
+  if(!p){beep(600,.15);vib([40,40,40]);formProducto(code,modo==='venta');return}
+  if(modo==='precio'){beep();vib(30);modal(`<div class="mut" style="text-align:center">${esc(code)}</div><h2 style="text-align:center;margin-top:6px">${esc(p.n)}</h2><div class="big" style="font-size:56px;color:var(--acc)">${$$(p.precio)}</div>
+    <button class="btn" onclick="cerrar();agregar('${esc(code)}')">＋ Agregar a la cuenta</button><button class="btn gris" style="margin-top:10px" onclick="cerrar();formProducto('${esc(code)}',false)">✏️ Cambiar precio</button><button class="btn gris" style="margin-top:10px" onclick="cerrar();checarPrecio()">🔎 Checar otro</button>`);return}
+  agregar(code);if(db.continuo&&NATIVO)setTimeout(escanearVenta,650)}
+function agregar(code){const p=db.productos[code];if(!p)return;const l=db.ticket.find(x=>x.code===code);
+  if(l)l.cant++;else db.ticket.push({code,n:p.n,precio:p.precio,cant:1});save();beep();vib(35);aviso(`✓ ${esc(p.n)} · <span style="color:var(--acc)">${$$(p.precio)}</span><div class="mut" style="font-size:13px;font-weight:600">Total: ${$$(totalTicket())}</div>`,1400);if(S.v==='cobrar')render()}
+function formProducto(code,agregarDespues,ed){const p=db.productos[code]||{n:'',precio:''};
+  modal(`<h2>${db.productos[code]?'✏️ Editar producto':'🆕 Producto nuevo'}</h2><div class="mut" style="margin:4px 0 12px">Código: <b style="color:var(--txt)">${esc(code)}</b></div>
+   <div class="mut" style="font-size:13px;margin-bottom:4px">Nombre</div><input id="pN" value="${esc(p.n)}" placeholder="Ej. Coca-Cola 600 ml" maxlength="60">
+   <div class="mut" style="font-size:13px;margin:12px 0 4px">Precio</div><input id="pP" type="number" inputmode="decimal" step="0.5" value="${p.precio}" placeholder="$0.00" onkeydown="if(event.key==='Enter')document.getElementById('pG').click()">
+   <button id="pG" class="btn" style="margin-top:14px" onclick="guardarProducto('${esc(code)}',${!!agregarDespues})">${agregarDespues?'Guardar y agregar a la cuenta':'Guardar'}</button>
+   ${db.productos[code]?`<button class="btn rojo" style="margin-top:10px" onclick="if(confirm('¿Borrar este producto?')){delete db.productos['${esc(code)}'];save();cerrar();render()}">Borrar producto</button>`:''}`);
+  setTimeout(()=>(p.n?$('#pP'):$('#pN'))?.focus(),100)}
+function guardarProducto(code,agr){const n=$('#pN').value.trim(),pr=Math.round(parseFloat($('#pP').value)*100)/100;
+  if(!n){aviso('Ponle nombre');return}if(!(pr>=0)||isNaN(pr)){aviso('Pon un precio válido');return}
+  db.productos[code]={n:n.slice(0,60),precio:pr,alta:(db.productos[code]||{}).alta||Date.now()};db.ticket.forEach(l=>{if(l.code===code){l.n=n;l.precio=pr}});save();cerrar();
+  if(agr){agregar(code);if(db.continuo&&NATIVO)setTimeout(escanearVenta,650)}else{aviso('✓ Guardado');render()}}
+function nuevoSinCodigo(){formProducto('SC'+Date.now().toString(36).toUpperCase(),false)}
+
+// ===== Vistas =====
+function vCobrar(){const t=totalTicket();
+  return `<div class="total"><div class="row"><div class="grow"><div class="mut" style="font-size:13px;font-weight:700;letter-spacing:.5px">TOTAL A COBRAR</div><b>${$$(t)}</b></div><div style="text-align:right"><div class="mut" style="font-size:13px">${piezas()} pieza${piezas()==1?'':'s'}</div></div></div></div>
+  <button class="btn scan" onclick="escanearVenta()">📷 Escanear producto</button>
+  <div class="row" style="margin-top:10px"><button class="btn gris" style="padding:12px" onclick="checarPrecio()">🔎 Checar precio</button><button class="btn gris" style="padding:12px" onclick="teclearCodigo('venta')">⌨️ Teclear</button><button class="btn gris" style="padding:12px" onclick="buscarParaAgregar()">🔤 Buscar</button></div>
+  <div class="card" style="margin-top:12px">${db.ticket.length?db.ticket.map((l,i)=>`<div class="linea"><div class="grow"><div style="font-weight:700">${esc(l.n)}</div><div class="mut" style="font-size:13px">${$$(l.precio)} c/u</div></div>
+    <div class="qty"><button onclick="cant(${i},-1)">−</button><span>${l.cant}</span><button onclick="cant(${i},1)">+</button></div><div class="precio" style="min-width:74px;text-align:right">${$$(l.precio*l.cant)}</div></div>`).join(''):'<div class="empty"><div>🛒</div>Escanea productos para empezar a sumar</div>'}</div>
+  ${db.ticket.length?`<button class="btn" style="font-size:20px;padding:18px" onclick="cobrar()">💵 Cobrar ${$$(t)}</button><button class="btn rojo" style="margin-top:10px" onclick="if(confirm('¿Vaciar la cuenta?')){db.ticket=[];save();render()}">Vaciar cuenta</button>`:''}`}
+function cant(i,d){const l=db.ticket[i];if(!l)return;l.cant+=d;if(l.cant<=0)db.ticket.splice(i,1);save();vib(15);render()}
+function buscarParaAgregar(){S.bq='';pintarBusq()}
+function pintarBusq(){const ws=norm(S.bq).split(/\s+/).filter(Boolean),ps=Object.entries(db.productos).filter(([c,p])=>ws.every(w=>norm(p.n+' '+c).includes(w))).sort((a,b)=>a[1].n.localeCompare(b[1].n)).slice(0,50);
+  const h=`<h2>🔤 Buscar producto</h2><input id="bq" style="margin-top:12px" placeholder="Nombre del producto" value="${esc(S.bq)}" oninput="S.bq=this.value;pintarBusq();const i=document.getElementById('bq');i.focus();i.setSelectionRange(99,99)">
+   <div style="margin-top:8px">${ps.map(([c,p])=>`<div class="linea" onclick="agregar('${esc(c)}')"><div class="grow"><b>${esc(p.n)}</b></div><div class="precio">${$$(p.precio)}</div><span style="color:var(--acc);font-size:22px">＋</span></div>`).join('')||'<div class="empty">Sin resultados</div>'}</div>
+   <button class="btn gris" style="margin-top:12px" onclick="cerrar()">Listo</button>`;
+  const sh=$('#modal .sheet');if(sh&&sh.dataset.b)sh.innerHTML=h;else{modal(h);$('#modal .sheet').dataset.b=1;setTimeout(()=>$('#bq')?.focus(),80)}}
+function cobrar(){const t=totalTicket();S.pago=null;pintarCobro()}
+function pintarCobro(){const t=totalTicket(),p=S.pago,cambio=p!=null?p-t:null;const billetes=[...new Set([Math.ceil(t/10)*10,Math.ceil(t/50)*50,Math.ceil(t/100)*100,200,500,1000].filter(x=>x>t))].slice(0,5);
+  modal(`<h2>💵 Cobrar</h2><div class="big" style="color:var(--acc)">${$$(t)}</div><div class="mut" style="font-size:13px;margin-bottom:6px">¿Con cuánto paga?</div>
+   <div class="chips"><button class="${p===t?'on':''}" onclick="S.pago=${t};pintarCobro()">Exacto</button>${billetes.map(b=>`<button class="${p===b?'on':''}" onclick="S.pago=${b};pintarCobro()">${$$(b)}</button>`).join('')}</div>
+   <input id="pagoI" type="number" inputmode="decimal" style="margin-top:10px" placeholder="Otra cantidad" value="${p!=null&&!billetes.includes(p)&&p!==t?p:''}" onchange="S.pago=parseFloat(this.value)||null;pintarCobro()">
+   ${cambio!=null?`<div class="card" style="margin-top:12px;text-align:center;${cambio<0?'border-color:var(--warn)':''}"><div class="mut">${cambio<0?'Falta':'Cambio'}</div><div class="big" style="color:${cambio<0?'var(--warn)':'var(--gold)'}">${$$(Math.abs(cambio))}</div></div>`:''}
+   <button class="btn" style="margin-top:12px" ${cambio!=null&&cambio<0?'disabled style="margin-top:12px;opacity:.4"':''} onclick="confirmarVenta()">✓ Venta hecha</button><button class="btn gris" style="margin-top:10px" onclick="cerrar()">Regresar</button>`)}
+function confirmarVenta(){const t=totalTicket();db.ventas.push({f:hoy(),ts:Date.now(),total:t,pago:S.pago,items:db.ticket.map(l=>({n:l.n,precio:l.precio,cant:l.cant,code:l.code}))});db.ticket=[];save();cerrar();beep(1500,.12);vib([40,30,80]);aviso('✓ Venta registrada · '+$$(t));render()}
+function vProductos(){const ws=norm(S.q).split(/\s+/).filter(Boolean),ps=Object.entries(db.productos).filter(([c,p])=>ws.every(w=>norm(p.n+' '+c).includes(w))).sort((a,b)=>a[1].n.localeCompare(b[1].n));
+  return `<div class="row"><h1 class="grow">Productos</h1><span class="mut">${Object.keys(db.productos).length}</span></div>
+  <div class="row" style="margin:12px 0"><button class="btn azul" style="padding:13px" onclick="altaEscaneando()">📷 Agregar escaneando</button><button class="btn gris" style="padding:13px;flex:0 0 auto;width:auto" onclick="nuevoSinCodigo()">＋ Sin código</button></div>
+  <input placeholder="🔍 Buscar por nombre o código" value="${esc(S.q)}" oninput="S.q=this.value;render();const i=document.querySelector('#app input');i.focus();i.setSelectionRange(99,99)">
+  <div class="card" style="margin-top:12px">${ps.map(([c,p])=>`<div class="linea" onclick="formProducto('${esc(c)}',false)"><div class="grow"><div style="font-weight:700">${esc(p.n)}</div><div class="mut" style="font-size:12px">${c.startsWith('SC')?'Sin código':esc(c)}</div></div><div class="precio">${$$(p.precio)}</div><span class="mut">›</span></div>`).join('')||'<div class="empty"><div>📦</div>Aún no hay productos. Escanea uno para darlo de alta.</div>'}</div>`}
+async function altaEscaneando(){const c=await leerCodigo();if(!c)return;if(db.productos[c]){aviso('Ya existe: '+esc(db.productos[c].n));formProducto(c,false);return}formProducto(c,false);S.altaCont=true}
+function vVentas(){const h=hoy(),vh=db.ventas.filter(v=>v.f===h),sum=a=>a.reduce((t,v)=>t+v.total,0);
+  const dias={};db.ventas.forEach(v=>{(dias[v.f]=dias[v.f]||[]).push(v)});const fechas=Object.keys(dias).sort().reverse().slice(0,30);
+  const semana=db.ventas.filter(v=>(Date.now()-v.ts)<7*864e5);
+  return `<h1>Ventas</h1><div class="total" style="margin-top:12px"><div class="mut" style="font-size:13px;font-weight:700">VENDIDO HOY</div><b>${$$(sum(vh))}</b><div class="mut" style="font-size:13px">${vh.length} venta${vh.length==1?'':'s'} · últimos 7 días: ${$$(sum(semana))}</div></div>
+  ${masVendidos(vh)}
+  ${fechas.map(f=>`<div class="card"><div class="row"><b class="grow">${new Date(f+'T12:00').toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'short'})}</b><b style="color:var(--acc)">${$$(sum(dias[f]))}</b></div>
+    ${dias[f].slice().reverse().map(v=>`<div class="linea" onclick="verVenta(${db.ventas.indexOf(v)})"><div class="grow"><div style="font-weight:600">${new Date(v.ts).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'})} · ${v.items.reduce((t,i)=>t+i.cant,0)} pzs</div><div class="mut" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${v.items.map(i=>esc(i.n)).join(', ')}</div></div><div class="precio">${$$(v.total)}</div></div>`).join('')}</div>`).join('')||'<div class="empty"><div>📊</div>Aquí verás tus ventas del día</div>'}`}
+function masVendidos(vs){const m={};vs.forEach(v=>v.items.forEach(i=>{m[i.n]=(m[i.n]||0)+i.cant}));const top=Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  return top.length?`<div class="card"><b>🔥 Lo más vendido hoy</b>${top.map(([n,c])=>`<div class="row" style="margin-top:8px"><span class="grow">${esc(n)}</span><b>${c}</b></div>`).join('')}</div>`:''}
+function verVenta(i){const v=db.ventas[i];modal(`<h2>🧾 Venta</h2><div class="mut">${new Date(v.ts).toLocaleString('es-MX')}</div>
+  <div class="card" style="margin-top:12px">${v.items.map(x=>`<div class="linea"><span class="grow">${x.cant} × ${esc(x.n)}</span><b>${$$(x.precio*x.cant)}</b></div>`).join('')}</div>
+  <div class="row"><b class="grow" style="font-size:20px">Total</b><b style="font-size:22px;color:var(--acc)">${$$(v.total)}</b></div>${v.pago!=null?`<div class="mut" style="text-align:right">Pagó ${$$(v.pago)} · cambio ${$$(v.pago-v.total)}</div>`:''}
+  <button class="btn rojo" style="margin-top:14px" onclick="if(confirm('¿Borrar esta venta?')){db.ventas.splice(${i},1);save();cerrar();render()}">Borrar venta</button>`)}
+function vAjustes(){const sw=(k,t,d)=>`<div class="row card" onclick="db.${k}=!db.${k};save();render()"><div class="grow"><b>${t}</b><div class="mut" style="font-size:13px">${d}</div></div><div class="sw ${db[k]?'on':''}"></div></div>`;
+  return `<h1>Ajustes</h1><div style="margin-top:12px">${sw('continuo','📷 Escaneo continuo','Después de cada producto se vuelve a abrir la cámara para escanear el siguiente')}${sw('sonido','🔊 Sonido al escanear','Un "bip" como en caja')}</div>
+  <div class="card"><b>💾 Respaldo</b><div class="mut" style="font-size:13px;margin:4px 0 12px">Guarda tus productos y ventas por si cambias de celular.</div><button class="btn azul" onclick="exportar()">📤 Guardar respaldo</button><button class="btn gris" style="margin-top:10px" onclick="importar()">📥 Cargar respaldo</button></div>
+  <div class="mut" style="text-align:center;font-size:12px">Caja Rápida ${window.APP_NOMBRE||''} · ${Object.keys(db.productos).length} productos · ${db.ventas.length} ventas</div>`}
+async function exportar(){const data=JSON.stringify({app:'caja',v:1,productos:db.productos,ventas:db.ventas}),name='caja-respaldo-'+hoy()+'.json';
+  if(NATIVO){try{const FS=(C.Plugins&&C.Plugins.Filesystem)||C.registerPlugin('Filesystem'),SH=(C.Plugins&&C.Plugins.Share)||C.registerPlugin('Share');
+    const r=await FS.writeFile({path:name,data,directory:'CACHE',encoding:'utf8'});await SH.share({title:'Respaldo Caja Rápida',files:[r.uri],dialogTitle:'Guardar respaldo en…'});return}catch(e){if(/cancel/i.test(e.message||''))return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=name;a.click()}
+function importar(){const i=document.createElement('input');i.type='file';i.accept='application/json,.json';i.onchange=async()=>{try{const o=JSON.parse(await i.files[0].text());if(o.app!=='caja'||typeof o.productos!=='object')throw 0;
+  if(!confirm(`Se cargarán ${Object.keys(o.productos).length} productos y ${(o.ventas||[]).length} ventas. Esto reemplaza lo que tienes. ¿Continuar?`))return;
+  const P={};for(const [c,p] of Object.entries(o.productos))if(p&&typeof p.n==='string'&&isFinite(+p.precio))P[String(c).slice(0,40)]={n:p.n.slice(0,60),precio:Math.max(0,+p.precio),alta:+p.alta||Date.now()};
+  db.productos=P;db.ventas=Array.isArray(o.ventas)?o.ventas.filter(v=>v&&isFinite(+v.total)&&Array.isArray(v.items)):[];save();aviso('✓ Respaldo cargado');render()}catch{aviso('Ese archivo no es un respaldo válido')}};i.click()}
+if(NATIVO){const AP=(C.Plugins&&C.Plugins.App)||C.registerPlugin('App');AP.addListener('backButton',()=>{if($('#modal').innerHTML){cerrar();return}if(S.v!=='cobrar'){go('cobrar');return}AP.exitApp()})}
+render();
+</script>
+</body>
+</html>
