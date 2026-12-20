@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Caja Rápida</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/180.png"><link rel="icon" href="icons/192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Caja Rápida"><meta name="theme-color" content="#0d0f14">
 <style>
 :root{--bg:#0d0f14;--card:#171a22;--card2:#20242e;--line:#2a2f3b;--txt:#f2f4f8;--mut:#8b93a5;--acc:#2ee6a0;--acc2:#4da3ff;--warn:#ff5d6c;--gold:#ffc542}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0}
@@ -42,7 +44,7 @@ h1{font-size:26px}h2{font-size:18px}.mut{color:var(--mut)}.row{display:flex;gap:
   <button data-v="ventas" onclick="go('ventas')"><i>📊</i>Ventas</button>
   <button data-v="ajustes" onclick="go('ajustes')"><i>⚙️</i>Ajustes</button>
 </nav>
-<script src="version.js"></script><script src="catalogo.js"></script>
+<script src="version.js"></script><script src="zxing.min.js"></script><script src="catalogo.js"></script>
 <script>
 const KEY='caja-v1';
 let db=(()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch{return null}})()||{};
@@ -67,8 +69,21 @@ const piezas=()=>db.ticket.reduce((t,l)=>t+l.cant,0);
 // ===== Escáner =====
 const C=window.Capacitor,NATIVO=!!(C&&C.isNativePlatform&&C.isNativePlatform());
 const BS=NATIVO?((C.Plugins&&C.Plugins.BarcodeScanner)||C.registerPlugin('BarcodeScanner')):null;
+// Escáner con la cámara para iPhone y navegador (Safari no tiene escáner propio): ZXing, licencia Apache 2.0 (ver LICENCIA-ZXING.txt)
+function teclearWeb(){const c=prompt('Escribe el código de barras:');return c?c.replace(/\s/g,''):null}
+function escanerWeb(){return new Promise(res=>{
+  if(!window.ZXing||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){res(teclearWeb());return}
+  modal(`<h2>📷 Escanear</h2><div style="position:relative;border-radius:16px;overflow:hidden;background:#000;aspect-ratio:3/4;margin-top:10px"><video id="scV" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover"></video><div style="position:absolute;left:8%;right:8%;top:50%;height:2px;background:#ff4d4d;box-shadow:0 0 10px #f00"></div></div>
+   <div class="mut" style="text-align:center;margin:10px 0;font-size:14px">Apunta al código de barras</div><button class="btn gris" id="scT">⌨️ Teclear el código</button><button class="btn gris" style="margin-top:8px" id="scX">Cancelar</button>`);
+  const Z=window.ZXing,h=new Map(),F=Z.BarcodeFormat;h.set(Z.DecodeHintType.POSSIBLE_FORMATS,[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,F.CODE_128,F.CODE_39,F.ITF]);
+  const lector=new Z.BrowserMultiFormatReader(h,250);let fin=false;
+  const terminar=v=>{if(fin)return;fin=true;try{lector.reset()}catch(e){}cerrar();res(v)};
+  const m=document.querySelector('#modal .modal');if(m)m.onclick=e=>{if(e.target===m)terminar(null)};
+  document.getElementById('scX').onclick=()=>terminar(null);document.getElementById('scT').onclick=()=>{try{lector.reset()}catch(e){}fin=true;cerrar();res(teclearWeb())};
+  lector.decodeFromConstraints({video:{facingMode:{ideal:'environment'}}},'scV',(r)=>{if(r){beep();vib(35);terminar(String(r.getText()).trim())}})
+    .catch(e=>{if(fin)return;aviso('No se pudo abrir la cámara. Revisa que Safari tenga permiso de usar la cámara.',3500);terminar(teclearWeb())})})}
 async function leerCodigo(){
-  if(!NATIVO){const c=prompt('Escribe el código de barras:');return c?c.replace(/\s/g,''):null}
+  if(!NATIVO)return escanerWeb();
   try{const {available}=await BS.isGoogleBarcodeScannerModuleAvailable();
     if(!available){await BS.installGoogleBarcodeScannerModule();aviso('Preparando el escáner por primera vez… vuelve a intentar en unos segundos',3500);return null}
     const {barcodes}=await BS.scan();return barcodes&&barcodes.length?String(barcodes[0].rawValue).trim():null}
@@ -81,7 +96,7 @@ function procesarCodigo(code,modo){const p=db.productos[code];
   if(!p){beep(600,.15);vib([40,40,40]);abrirNuevo(code,modo==='venta');return}
   if(modo==='precio'){beep();vib(30);modal(`<div class="mut" style="text-align:center">${esc(code)}</div><h2 style="text-align:center;margin-top:6px">${esc(p.n)}</h2><div class="big" style="font-size:56px;color:var(--acc)">${$$(p.precio)}</div>
     <button class="btn" onclick="cerrar();agregar('${esc(code)}')">＋ Agregar a la cuenta</button><button class="btn gris" style="margin-top:10px" onclick="cerrar();formProducto('${esc(code)}',false)">✏️ Cambiar precio</button><button class="btn gris" style="margin-top:10px" onclick="cerrar();checarPrecio()">🔎 Checar otro</button>`);return}
-  agregar(code);if(db.continuo&&NATIVO)setTimeout(escanearVenta,650)}
+  agregar(code);if(db.continuo&&(NATIVO||window.ZXing))setTimeout(escanearVenta,650)}
 function agregar(code){const p=db.productos[code];if(!p)return;agregarLinea(code,p.n,p.precio)}
 function agregarLinea(code,n,precio){const p={n,precio};const l=db.ticket.find(x=>x.code===code&&x.precio===precio);
   if(l)l.cant++;else db.ticket.push({code,n,precio,cant:1});save();beep();vib(35);aviso(`✓ ${esc(p.n)} · <span style="color:var(--acc)">${$$(p.precio)}</span><div class="mut" style="font-size:13px;font-weight:600">Total: ${$$(totalTicket())}</div>`,1400);if(S.v==='cobrar')render()}
@@ -95,7 +110,7 @@ function formProducto(code,agregarDespues,ed,sg){const p=db.productos[code]||{n:
 function guardarProducto(code,agr){const n=$('#pN').value.trim(),pr=Math.round(parseFloat($('#pP').value)*100)/100,eraNuevo=!db.productos[code];
   if(!n){aviso('Ponle nombre');return}if(!(pr>=0)||isNaN(pr)){aviso('Pon un precio válido');return}
   db.productos[code]={n:n.slice(0,60),precio:pr,alta:(db.productos[code]||{}).alta||Date.now()};db.ticket.forEach(l=>{if(l.code===code){l.n=n;l.precio=pr}});save();cerrar();if(eraNuevo&&!catInfo(code))subirCatalogo(code,n.slice(0,60),pr);
-  if(agr){agregar(code);if(db.continuo&&NATIVO)setTimeout(escanearVenta,650)}else{aviso('✓ Guardado');render()}}
+  if(agr){agregar(code);if(db.continuo&&(NATIVO||window.ZXing))setTimeout(escanearVenta,650)}else{aviso('✓ Guardado');render()}}
 function nuevoSinCodigo(){formProducto('SC'+Date.now().toString(36).toUpperCase(),false)}
 
 // ===== Vistas =====
@@ -240,6 +255,8 @@ function sugerirEnForm(code,sg){const i=$('#pN'),pp=$('#pP'),l=$('#pSug');if(!i|
 function resCatalogo(ws,lim){if(!ws.length)return [];const base=window.CATALOGO_BASE||{},vis=new Set(),r=[];
   for(const [c,o] of Object.entries(db.cat).concat(Object.entries(base).map(([c,b])=>[c,{n:b[0],p:b[1]}]))){if(vis.has(c)||db.productos[c])continue;vis.add(c);if(ws.every(w=>norm(o.n+' '+c).includes(w))){r.push([c,o]);if(r.length>=lim)break}}return r}
 window.addEventListener('online',()=>setTimeout(syncCatalogo,1500));setTimeout(syncCatalogo,2500);
+// Versión web (iPhone): guardar la app para usarla sin internet
+if(!NATIVO&&'serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 render();
 </script>
 </body>
