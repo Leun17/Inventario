@@ -2,9 +2,9 @@
 # Sube a Firestore (caja_catalogo) los productos de www/catalogo.js que todavía no existan.
 # Solo crea; nunca cambia ni borra los que ya están (las reglas tampoco lo permiten).
 import json,urllib.request,urllib.error,re
-KEY=re.search(r"const FB=\{key:'([^']+)'",open('www/index.html',encoding='utf-8').read()).group(1);PROJ='entrenos-e6ea3'
+m=re.search(r"const FB=\{key:'([^']*)',proj:'([^']+)'",open('www/index.html',encoding='utf-8').read());KEY,PROJ=m.group(1),m.group(2)
 s=open('www/catalogo.js',encoding='utf-8').read();cat=json.loads(s[s.index('{'):s.rindex('}')+1])
-url=f'https://firestore.googleapis.com/v1/projects/{PROJ}/databases/(default)/documents:commit?key={KEY}'
+url=f'https://firestore.googleapis.com/v1/projects/{PROJ}/databases/(default)/documents:commit'+(f'?key={KEY}' if KEY else '')
 ok=ya=mal=0;items=list(cat.items())
 for i in range(0,len(items),1):
     c,(n,p)=items[i]

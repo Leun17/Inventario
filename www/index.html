@@ -207,28 +207,28 @@ function fiarTicket(id){const c=db.clientes.find(x=>x.id===id),t=totalTicket();c
 // ===== Catálogo compartido en línea =====
 // Todos los usuarios comparten nombre y precio de referencia por código de barras (Firestore: caja_catalogo).
 // Se guarda una copia en el celular para usarla sin internet; cada quien pone su propio precio.
-const FB={key:'AIzaSyAi8QuOZiDnqqCcNwDIbnIaJF1MBNtcUgM',proj:'entrenos-e6ea3'},FS_DOCS=`https://firestore.googleapis.com/v1/projects/${FB.proj}/databases/(default)/documents`;
+const FB={key:'',proj:'tienda-47be7'},FS_DOCS=`https://firestore.googleapis.com/v1/projects/${FB.proj}/databases/(default)/documents`;
 db.cat=db.cat||{};db.catSync=db.catSync||0;db.pendSubir=db.pendSubir||[];if(db.compartir===undefined)db.compartir=true;
-const CAT={cargando:false,ult:0};
+const CAT={cargando:false,ult:0};const KQ=(q)=>FB.key?(q?'&':'?')+'key='+FB.key:'';
 function catInfo(code){const c=db.cat[code];if(c)return c;const b=(window.CATALOGO_BASE||{})[code];return b?{n:b[0],p:b[1]}:null}
 const codigoValido=c=>/^\d{6,14}$/.test(String(c||''));
 async function fetchT(url,op={},ms=9000){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);try{return await fetch(url,{...op,signal:ac.signal})}finally{clearTimeout(t)}}
 const valF=f=>!f?null:f.stringValue!=null?f.stringValue:f.doubleValue!=null?+f.doubleValue:f.integerValue!=null?+f.integerValue:f.timestampValue||null;
 async function syncCatalogo(){if(CAT.cargando||!navigator.onLine)return;CAT.cargando=true;let n=0;
   try{for(let pag=0;pag<10;pag++){const q={structuredQuery:{from:[{collectionId:'caja_catalogo'}],where:{fieldFilter:{field:{fieldPath:'t'},op:'GREATER_THAN',value:{timestampValue:new Date(db.catSync||0).toISOString()}}},orderBy:[{field:{fieldPath:'t'},direction:'ASCENDING'}],limit:500}};
-      const r=await fetchT(`${FS_DOCS}:runQuery?key=${FB.key}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(q)},20000);if(!r.ok)break;const rows=(await r.json()).filter(x=>x.document);
+      const r=await fetchT(`${FS_DOCS}:runQuery`+KQ(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(q)},20000);if(!r.ok)break;const rows=(await r.json()).filter(x=>x.document);
       for(const x of rows){const d=x.document,f=d.fields||{},code=d.name.split('/').pop(),nm=valF(f.n),pr=valF(f.p),t=Date.parse(valF(f.t)||0);if(nm)db.cat[code]={n:String(nm).slice(0,60),p:pr>0?pr:null};if(t>db.catSync)db.catSync=t;n++}
       if(rows.length<500)break}
     save()}catch(e){}CAT.cargando=false;CAT.ult=Date.now();if(n&&(S.v==='productos'||S.v==='ajustes'))render();subirPendientes()}
 async function subirCatalogo(code,n,p){if(!db.compartir||!codigoValido(code))return;
   const w={writes:[{update:{name:`projects/${FB.proj}/databases/(default)/documents/caja_catalogo/${code}`,fields:{n:{stringValue:String(n).slice(0,60)},p:{doubleValue:+p||0}}},updateTransforms:[{fieldPath:'t',setToServerValue:'REQUEST_TIME'}],currentDocument:{exists:false}}]};
-  try{if(!navigator.onLine)throw 0;const r=await fetchT(`${FS_DOCS}:commit?key=${FB.key}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(w)});
+  try{if(!navigator.onLine)throw 0;const r=await fetchT(`${FS_DOCS}:commit`+KQ(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(w)});
     if(r.ok||r.status===409||r.status===400||r.status===403){db.pendSubir=db.pendSubir.filter(c=>c!==code);if(r.ok&&!db.cat[code])db.cat[code]={n,p};save();return}throw 0}
   catch(e){if(!db.pendSubir.includes(code)){db.pendSubir.push(code);db.pendSubir=db.pendSubir.slice(-300);save()}}}
 function subirPendientes(){if(!navigator.onLine)return;db.pendSubir.slice(0,40).forEach(c=>{const p=db.productos[c];if(p)subirCatalogo(c,p.n,p.precio);else db.pendSubir=db.pendSubir.filter(x=>x!==c)})}
 // Nombre por código: catálogo compartido (en línea) y si no, Open Food Facts
 async function buscarEnLinea(code){if(!navigator.onLine||!codigoValido(code))return null;
-  try{const r=await fetchT(`${FS_DOCS}/caja_catalogo/${code}?key=${FB.key}`);if(r.ok){const d=await r.json(),f=d.fields||{};if(valF(f.n)){const o={n:String(valF(f.n)).slice(0,60),p:valF(f.p)>0?valF(f.p):null};db.cat[code]=o;save();return {...o,fuente:'cat'}}}}catch(e){}
+  try{const r=await fetchT(`${FS_DOCS}/caja_catalogo/${code}`+KQ());if(r.ok){const d=await r.json(),f=d.fields||{};if(valF(f.n)){const o={n:String(valF(f.n)).slice(0,60),p:valF(f.p)>0?valF(f.p):null};db.cat[code]=o;save();return {...o,fuente:'cat'}}}}catch(e){}
   try{const r=await fetchT(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_es,brands,quantity`);if(r.ok){const j=await r.json(),pr=j.product||{};let n=String(pr.product_name_es||pr.product_name||'').trim();
       if(n){const m=String(pr.brands||'').split(',')[0].trim(),q=String(pr.quantity||'').trim();if(m&&!norm(n).includes(norm(m)))n=m+' '+n;if(q&&!norm(n).includes(norm(q)))n+=' '+q;return {n:n.slice(0,60),p:null,fuente:'off'}}}}catch(e){}
   return null}
