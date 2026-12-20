@@ -42,7 +42,7 @@ h1{font-size:26px}h2{font-size:18px}.mut{color:var(--mut)}.row{display:flex;gap:
   <button data-v="ventas" onclick="go('ventas')"><i>📊</i>Ventas</button>
   <button data-v="ajustes" onclick="go('ajustes')"><i>⚙️</i>Ajustes</button>
 </nav>
-<script src="version.js"></script>
+<script src="version.js"></script><script src="catalogo.js"></script>
 <script>
 const KEY='caja-v1';
 let db=(()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch{return null}})()||{};
@@ -78,23 +78,23 @@ async function checarPrecio(){const c=await leerCodigo();if(!c)return;procesarCo
 function teclearCodigo(modo){modal(`<h2>⌨️ Teclear código</h2><input id="tc" inputmode="numeric" placeholder="Números del código de barras" style="margin-top:12px" onkeydown="if(event.key==='Enter')document.getElementById('tcB').click()">
   <button id="tcB" class="btn" style="margin-top:12px" onclick="const c=document.getElementById('tc').value.replace(/\\s/g,'');if(c){cerrar();procesarCodigo(c,'${modo}')}">Buscar</button>`);setTimeout(()=>$('#tc')?.focus(),80)}
 function procesarCodigo(code,modo){const p=db.productos[code];
-  if(!p){beep(600,.15);vib([40,40,40]);formProducto(code,modo==='venta');return}
+  if(!p){beep(600,.15);vib([40,40,40]);abrirNuevo(code,modo==='venta');return}
   if(modo==='precio'){beep();vib(30);modal(`<div class="mut" style="text-align:center">${esc(code)}</div><h2 style="text-align:center;margin-top:6px">${esc(p.n)}</h2><div class="big" style="font-size:56px;color:var(--acc)">${$$(p.precio)}</div>
     <button class="btn" onclick="cerrar();agregar('${esc(code)}')">＋ Agregar a la cuenta</button><button class="btn gris" style="margin-top:10px" onclick="cerrar();formProducto('${esc(code)}',false)">✏️ Cambiar precio</button><button class="btn gris" style="margin-top:10px" onclick="cerrar();checarPrecio()">🔎 Checar otro</button>`);return}
   agregar(code);if(db.continuo&&NATIVO)setTimeout(escanearVenta,650)}
 function agregar(code){const p=db.productos[code];if(!p)return;agregarLinea(code,p.n,p.precio)}
 function agregarLinea(code,n,precio){const p={n,precio};const l=db.ticket.find(x=>x.code===code&&x.precio===precio);
   if(l)l.cant++;else db.ticket.push({code,n,precio,cant:1});save();beep();vib(35);aviso(`✓ ${esc(p.n)} · <span style="color:var(--acc)">${$$(p.precio)}</span><div class="mut" style="font-size:13px;font-weight:600">Total: ${$$(totalTicket())}</div>`,1400);if(S.v==='cobrar')render()}
-function formProducto(code,agregarDespues,ed){const p=db.productos[code]||{n:'',precio:''};
+function formProducto(code,agregarDespues,ed,sg){const p=db.productos[code]||{n:sg&&sg.n||'',precio:sg&&sg.p!=null?sg.p:''};
   modal(`<h2>${db.productos[code]?'✏️ Editar producto':'🆕 Producto nuevo'}</h2><div class="mut" style="margin:4px 0 12px">Código: <b style="color:var(--txt)">${esc(code)}</b></div>
-   <div class="mut" style="font-size:13px;margin-bottom:4px">Nombre</div><input id="pN" value="${esc(p.n)}" placeholder="Ej. Coca-Cola 600 ml" maxlength="60">
+   <div id="pSug" style="font-size:13px;color:var(--acc);margin:-4px 0 10px">${sg&&!db.productos[code]?(sg.buscando?'🔎 Buscando el nombre en internet…':sg.fuente==='off'?'🌐 Nombre encontrado en internet. Revísalo y pon tu precio.':'📦 Del catálogo compartido'+(sg.p!=null?' · precio de referencia de otra tienda, cámbialo si es distinto':'')):''}</div><div class="mut" style="font-size:13px;margin-bottom:4px">Nombre</div><input id="pN" data-code="${esc(code)}" value="${esc(p.n)}" placeholder="Ej. Coca-Cola 600 ml" maxlength="60">
    <div class="mut" style="font-size:13px;margin:12px 0 4px">Precio</div><input id="pP" type="number" inputmode="decimal" step="0.5" value="${p.precio}" placeholder="$0.00" onkeydown="if(event.key==='Enter')document.getElementById('pG').click()">
    <button id="pG" class="btn" style="margin-top:14px" onclick="guardarProducto('${esc(code)}',${!!agregarDespues})">${agregarDespues?'Guardar y agregar a la cuenta':'Guardar'}</button>
    ${db.productos[code]?`<button class="btn rojo" style="margin-top:10px" onclick="if(confirm('¿Borrar este producto?')){delete db.productos['${esc(code)}'];save();cerrar();render()}">Borrar producto</button>`:''}`);
-  setTimeout(()=>(p.n?$('#pP'):$('#pN'))?.focus(),100)}
-function guardarProducto(code,agr){const n=$('#pN').value.trim(),pr=Math.round(parseFloat($('#pP').value)*100)/100;
+  setTimeout(()=>{const nn=$('#pN'),e=nn&&nn.value.trim()?$('#pP'):nn;if(e&&document.activeElement!==$('#pP')){e.focus();try{e.select()}catch(x){}}},100)}
+function guardarProducto(code,agr){const n=$('#pN').value.trim(),pr=Math.round(parseFloat($('#pP').value)*100)/100,eraNuevo=!db.productos[code];
   if(!n){aviso('Ponle nombre');return}if(!(pr>=0)||isNaN(pr)){aviso('Pon un precio válido');return}
-  db.productos[code]={n:n.slice(0,60),precio:pr,alta:(db.productos[code]||{}).alta||Date.now()};db.ticket.forEach(l=>{if(l.code===code){l.n=n;l.precio=pr}});save();cerrar();
+  db.productos[code]={n:n.slice(0,60),precio:pr,alta:(db.productos[code]||{}).alta||Date.now()};db.ticket.forEach(l=>{if(l.code===code){l.n=n;l.precio=pr}});save();cerrar();if(eraNuevo&&!catInfo(code))subirCatalogo(code,n.slice(0,60),pr);
   if(agr){agregar(code);if(db.continuo&&NATIVO)setTimeout(escanearVenta,650)}else{aviso('✓ Guardado');render()}}
 function nuevoSinCodigo(){formProducto('SC'+Date.now().toString(36).toUpperCase(),false)}
 
@@ -112,7 +112,7 @@ function cant(i,d){const l=db.ticket[i];if(!l)return;l.cant+=d;if(l.cant<=0)db.t
 function buscarParaAgregar(){S.bq='';pintarBusq()}
 function pintarBusq(){const ws=norm(S.bq).split(/\s+/).filter(Boolean),ps=Object.entries(db.productos).filter(([c,p])=>ws.every(w=>norm(p.n+' '+c).includes(w))).sort((a,b)=>a[1].n.localeCompare(b[1].n)).slice(0,50);
   const h=`<h2>🔤 Buscar producto</h2><input id="bq" style="margin-top:12px" placeholder="Nombre del producto" value="${esc(S.bq)}" oninput="S.bq=this.value;pintarBusq();const i=document.getElementById('bq');i.focus();i.setSelectionRange(99,99)">
-   <div style="margin-top:8px">${ps.map(([c,p])=>`<div class="linea" onclick="agregar('${esc(c)}')"><div class="grow"><b>${esc(p.n)}</b></div><div class="precio">${$$(p.precio)}</div><span style="color:var(--acc);font-size:22px">＋</span></div>`).join('')||'<div class="empty">Sin resultados</div>'}</div>
+   <div style="margin-top:8px">${ps.map(([c,p])=>`<div class="linea" onclick="agregar('${esc(c)}')"><div class="grow"><b>${esc(p.n)}</b></div><div class="precio">${$$(p.precio)}</div><span style="color:var(--acc);font-size:22px">＋</span></div>`).join('')}${(()=>{const cr=window._catRes=resCatalogo(ws,20);return cr.length?`<div class="mut" style="font-size:12px;font-weight:700;margin:12px 0 4px">📦 DEL CATÁLOGO COMPARTIDO · toca para ponerle tu precio</div>`+cr.map(([c,o],i)=>`<div class="linea" onclick="cerrar();formProducto(_catRes[${i}][0],true,null,{..._catRes[${i}][1],fuente:'cat'})"><div class="grow"><b>${esc(o.n)}</b><div class="mut" style="font-size:12px">${esc(c)}</div></div><span class="mut">${o.p!=null?'ref. '+$$(o.p):''}</span></div>`).join(''):''})()}${!ps.length&&!(window._catRes||[]).length?'<div class="empty">Sin resultados</div>':''}</div>
    <button class="btn gris" style="margin-top:12px" onclick="cerrar()">Listo</button>`;
   const sh=$('#modal .sheet');if(sh&&sh.dataset.b)sh.innerHTML=h;else{modal(h);$('#modal .sheet').dataset.b=1;setTimeout(()=>$('#bq')?.focus(),80)}}
 function cobrar(){const t=totalTicket();S.pago=null;pintarCobro()}
@@ -127,8 +127,8 @@ function vProductos(){const ws=norm(S.q).split(/\s+/).filter(Boolean),ps=Object.
   return `<div class="row"><h1 class="grow">Productos</h1><span class="mut">${Object.keys(db.productos).length}</span></div>
   <div class="row" style="margin:12px 0"><button class="btn azul" style="padding:13px" onclick="altaEscaneando()">📷 Agregar escaneando</button><button class="btn gris" style="padding:13px;flex:0 0 auto;width:auto" onclick="nuevoSinCodigo()">＋ Sin código</button></div>
   <input placeholder="🔍 Buscar por nombre o código" value="${esc(S.q)}" oninput="S.q=this.value;render();const i=document.querySelector('#app input');i.focus();i.setSelectionRange(99,99)">
-  <div class="card" style="margin-top:12px">${ps.map(([c,p])=>`<div class="linea" onclick="formProducto('${esc(c)}',false)"><div class="grow"><div style="font-weight:700">${esc(p.n)}</div><div class="mut" style="font-size:12px">${c.startsWith('SC')?'Sin código':esc(c)}</div></div><div class="precio">${$$(p.precio)}</div><span class="mut">›</span></div>`).join('')||'<div class="empty"><div>📦</div>Aún no hay productos. Escanea uno para darlo de alta.</div>'}</div>`}
-async function altaEscaneando(){const c=await leerCodigo();if(!c)return;if(db.productos[c]){aviso('Ya existe: '+esc(db.productos[c].n));formProducto(c,false);return}formProducto(c,false);S.altaCont=true}
+  <div class="card" style="margin-top:12px">${ps.map(([c,p])=>`<div class="linea" onclick="formProducto('${esc(c)}',false)"><div class="grow"><div style="font-weight:700">${esc(p.n)}</div><div class="mut" style="font-size:12px">${c.startsWith('SC')?'Sin código':esc(c)}</div></div><div class="precio">${$$(p.precio)}</div><span class="mut">›</span></div>`).join('')||(ws.length?'<div class="empty">No tienes productos con ese nombre</div>':'<div class="empty"><div>📦</div>Aún no hay productos. Escanea uno para darlo de alta.</div>')}</div>${(()=>{const cr=window._catRes=resCatalogo(ws,30);return cr.length?`<div class="mut" style="font-size:12px;font-weight:700;margin:14px 4px 6px">📦 DEL CATÁLOGO COMPARTIDO · toca para agregarlo a tu tienda</div><div class="card">`+cr.map(([c,o],i)=>`<div class="linea" onclick="formProducto(_catRes[${i}][0],false,null,{..._catRes[${i}][1],fuente:'cat'})"><div class="grow"><div style="font-weight:700">${esc(o.n)}</div><div class="mut" style="font-size:12px">${esc(c)}</div></div><span class="mut">${o.p!=null?'ref. '+$$(o.p):''} ＋</span></div>`).join('')+'</div>':''})()}`}
+async function altaEscaneando(){const c=await leerCodigo();if(!c)return;if(db.productos[c]){aviso('Ya existe: '+esc(db.productos[c].n));formProducto(c,false);return}abrirNuevo(c,false);S.altaCont=true}
 function vVentas(){const h=hoy(),vh=db.ventas.filter(v=>v.f===h),sum=a=>a.reduce((t,v)=>t+v.total,0);
   const dias={};db.ventas.forEach(v=>{(dias[v.f]=dias[v.f]||[]).push(v)});const fechas=Object.keys(dias).sort().reverse().slice(0,30);
   const semana=db.ventas.filter(v=>(Date.now()-v.ts)<7*864e5);
@@ -144,6 +144,10 @@ function verVenta(i){const v=db.ventas[i];modal(`<h2>🧾 Venta</h2><div class="
   <button class="btn rojo" style="margin-top:14px" onclick="if(confirm('¿Borrar esta venta?')){db.ventas.splice(${i},1);save();cerrar();render()}">Borrar venta</button>`)}
 function vAjustes(){const sw=(k,t,d)=>`<div class="row card" onclick="db.${k}=!db.${k};save();render()"><div class="grow"><b>${t}</b><div class="mut" style="font-size:13px">${d}</div></div><div class="sw ${db[k]?'on':''}"></div></div>`;
   return `<h1>Ajustes</h1><div style="margin-top:12px">${sw('continuo','📷 Escaneo continuo','Después de cada producto se vuelve a abrir la cámara para escanear el siguiente')}${sw('sonido','🔊 Sonido al escanear','Un "bip" como en caja')}</div>
+  <div class="card"><b>🌐 Catálogo compartido</b><div class="mut" style="font-size:13px;margin:4px 0 10px">Nombres de productos que comparten todas las tiendas que usan Caja Rápida. Al escanear algo nuevo, el nombre se llena solo y tú pones tu precio. Funciona sin internet con lo que ya se descargó.</div>
+   <div class="row" style="font-size:14px"><span class="grow">${(Object.keys(db.cat).length+Object.keys(window.CATALOGO_BASE||{}).filter(c=>!db.cat[c]).length).toLocaleString('es-MX')} productos en tu celular</span><button class="btn gris" style="width:auto;padding:8px 14px" onclick="db.catSync=db.catSync||0;syncCatalogo().then(()=>{aviso('✓ Catálogo actualizado');render()})">${CAT.cargando?'Actualizando…':'🔄 Actualizar'}</button></div>
+   ${db.pendSubir.length?`<div class="mut" style="font-size:12px;margin-top:6px">${db.pendSubir.length} producto(s) se compartirán cuando haya internet</div>`:''}</div>
+  ${sw('compartir','🤝 Compartir mis productos nuevos','Cuando das de alta un producto con código de barras, su nombre y tu precio (como referencia) se agregan al catálogo para las demás tiendas. Tus ventas y clientes nunca se comparten.')}
   <div class="card"><b>💾 Respaldo</b><div class="mut" style="font-size:13px;margin:4px 0 12px">Guarda tus productos y ventas por si cambias de celular.</div><button class="btn azul" onclick="exportar()">📤 Guardar respaldo</button><button class="btn gris" style="margin-top:10px" onclick="importar()">📥 Cargar respaldo</button></div>
   <div class="mut" style="text-align:center;font-size:12px">Caja Rápida ${window.APP_NOMBRE||''} · ${Object.keys(db.productos).length} productos · ${db.ventas.length} ventas</div>`}
 async function exportar(){const data=JSON.stringify({app:'caja',v:1,productos:db.productos,ventas:db.ventas,rapidos:db.rapidos,clientes:db.clientes}),name='caja-respaldo-'+hoy()+'.json';
@@ -200,6 +204,42 @@ function elegirClienteFiar(){const cs=db.clientes.slice().sort((a,b)=>a.n.locale
 function fiarTicket(id){const c=db.clientes.find(x=>x.id===id),t=totalTicket();const items=db.ticket.map(l=>({n:l.n,precio:l.precio,cant:l.cant,code:l.code}));
   c.movs.push({tipo:'cargo',monto:t,ts:Date.now(),nota:items.map(i=>i.cant+' '+i.n).join(', ').slice(0,60)});
   db.ventas.push({f:hoy(),ts:Date.now(),total:t,pago:null,fiado:c.id,cliente:c.n,items});db.ticket=[];save();cerrar();beep(900,.12);vib([40,30,80]);aviso(`📒 Fiado a ${esc(c.n)} · ${$$(t)}<div class="mut" style="font-size:13px">Ahora debe ${$$(saldo(c))}</div>`,2400);render()}
+// ===== Catálogo compartido en línea =====
+// Todos los usuarios comparten nombre y precio de referencia por código de barras (Firestore: caja_catalogo).
+// Se guarda una copia en el celular para usarla sin internet; cada quien pone su propio precio.
+const FB={key:'AIzaSyAi8QuOZiDnqqCcNwDIbnIaJF1MBNtcUgM',proj:'entrenos-e6ea3'},FS_DOCS=`https://firestore.googleapis.com/v1/projects/${FB.proj}/databases/(default)/documents`;
+db.cat=db.cat||{};db.catSync=db.catSync||0;db.pendSubir=db.pendSubir||[];if(db.compartir===undefined)db.compartir=true;
+const CAT={cargando:false,ult:0};
+function catInfo(code){const c=db.cat[code];if(c)return c;const b=(window.CATALOGO_BASE||{})[code];return b?{n:b[0],p:b[1]}:null}
+const codigoValido=c=>/^\d{6,14}$/.test(String(c||''));
+async function fetchT(url,op={},ms=9000){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);try{return await fetch(url,{...op,signal:ac.signal})}finally{clearTimeout(t)}}
+const valF=f=>!f?null:f.stringValue!=null?f.stringValue:f.doubleValue!=null?+f.doubleValue:f.integerValue!=null?+f.integerValue:f.timestampValue||null;
+async function syncCatalogo(){if(CAT.cargando||!navigator.onLine)return;CAT.cargando=true;let n=0;
+  try{for(let pag=0;pag<10;pag++){const q={structuredQuery:{from:[{collectionId:'caja_catalogo'}],where:{fieldFilter:{field:{fieldPath:'t'},op:'GREATER_THAN',value:{timestampValue:new Date(db.catSync||0).toISOString()}}},orderBy:[{field:{fieldPath:'t'},direction:'ASCENDING'}],limit:500}};
+      const r=await fetchT(`${FS_DOCS}:runQuery?key=${FB.key}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(q)},20000);if(!r.ok)break;const rows=(await r.json()).filter(x=>x.document);
+      for(const x of rows){const d=x.document,f=d.fields||{},code=d.name.split('/').pop(),nm=valF(f.n),pr=valF(f.p),t=Date.parse(valF(f.t)||0);if(nm)db.cat[code]={n:String(nm).slice(0,60),p:pr>0?pr:null};if(t>db.catSync)db.catSync=t;n++}
+      if(rows.length<500)break}
+    save()}catch(e){}CAT.cargando=false;CAT.ult=Date.now();if(n&&(S.v==='productos'||S.v==='ajustes'))render();subirPendientes()}
+async function subirCatalogo(code,n,p){if(!db.compartir||!codigoValido(code))return;
+  const w={writes:[{update:{name:`projects/${FB.proj}/databases/(default)/documents/caja_catalogo/${code}`,fields:{n:{stringValue:String(n).slice(0,60)},p:{doubleValue:+p||0}}},updateTransforms:[{fieldPath:'t',setToServerValue:'REQUEST_TIME'}],currentDocument:{exists:false}}]};
+  try{if(!navigator.onLine)throw 0;const r=await fetchT(`${FS_DOCS}:commit?key=${FB.key}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(w)});
+    if(r.ok||r.status===409||r.status===400||r.status===403){db.pendSubir=db.pendSubir.filter(c=>c!==code);if(r.ok&&!db.cat[code])db.cat[code]={n,p};save();return}throw 0}
+  catch(e){if(!db.pendSubir.includes(code)){db.pendSubir.push(code);db.pendSubir=db.pendSubir.slice(-300);save()}}}
+function subirPendientes(){if(!navigator.onLine)return;db.pendSubir.slice(0,40).forEach(c=>{const p=db.productos[c];if(p)subirCatalogo(c,p.n,p.precio);else db.pendSubir=db.pendSubir.filter(x=>x!==c)})}
+// Nombre por código: catálogo compartido (en línea) y si no, Open Food Facts
+async function buscarEnLinea(code){if(!navigator.onLine||!codigoValido(code))return null;
+  try{const r=await fetchT(`${FS_DOCS}/caja_catalogo/${code}?key=${FB.key}`);if(r.ok){const d=await r.json(),f=d.fields||{};if(valF(f.n)){const o={n:String(valF(f.n)).slice(0,60),p:valF(f.p)>0?valF(f.p):null};db.cat[code]=o;save();return {...o,fuente:'cat'}}}}catch(e){}
+  try{const r=await fetchT(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_es,brands,quantity`);if(r.ok){const j=await r.json(),pr=j.product||{};let n=String(pr.product_name_es||pr.product_name||'').trim();
+      if(n){const m=String(pr.brands||'').split(',')[0].trim(),q=String(pr.quantity||'').trim();if(m&&!norm(n).includes(norm(m)))n=m+' '+n;if(q&&!norm(n).includes(norm(q)))n+=' '+q;return {n:n.slice(0,60),p:null,fuente:'off'}}}}catch(e){}
+  return null}
+function abrirNuevo(code,agr){const ci=catInfo(code);if(ci){formProducto(code,agr,null,{...ci,fuente:'cat'});return}formProducto(code,agr,null,{buscando:true});buscarEnLinea(code).then(sg=>sugerirEnForm(code,sg))}
+function sugerirEnForm(code,sg){const i=$('#pN'),pp=$('#pP'),l=$('#pSug');if(!i||i.dataset.code!==code)return;if(!sg){if(l)l.innerHTML='';return}
+  if(!i.value.trim())i.value=sg.n;if(sg.p!=null&&pp&&pp.value==='')pp.value=sg.p;
+  if(l)l.innerHTML=sg.fuente==='off'?'🌐 Nombre encontrado en internet. Revísalo y pon tu precio.':'📦 Del catálogo compartido'+(sg.p!=null?' · precio de referencia de otra tienda, cámbialo si es distinto':'');
+  if(pp){pp.focus();try{pp.select()}catch(e){}}}
+function resCatalogo(ws,lim){if(!ws.length)return [];const base=window.CATALOGO_BASE||{},vis=new Set(),r=[];
+  for(const [c,o] of Object.entries(db.cat).concat(Object.entries(base).map(([c,b])=>[c,{n:b[0],p:b[1]}]))){if(vis.has(c)||db.productos[c])continue;vis.add(c);if(ws.every(w=>norm(o.n+' '+c).includes(w))){r.push([c,o]);if(r.length>=lim)break}}return r}
+window.addEventListener('online',()=>setTimeout(syncCatalogo,1500));setTimeout(syncCatalogo,2500);
 render();
 </script>
 </body>
